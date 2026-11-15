@@ -4,17 +4,46 @@
   "use strict";
   var NAMES = ["10C","10D","10H","10S","2C","2D","2H","2S","3C","3D","3H","3S","4C","4D","4H","4S","5C","5D","5H","5S","6C","6D","6H","6S","7C","7D","7H","7S","8C","8D","8H","8S","9C","9D","9H","9S","AC","AD","AH","AS","JC","JD","JH","JS","KC","KD","KH","KS","QC","QD","QH","QS"];
   var SIZE = 640, session = null, loading = null;
-  var CFG = { fracs: [0.5, 0.33, 0.25], overlap: 0.2, low: 0.3, accept: 0.5, acceptVoted: 0.35, bright: 0.015 };
+  var CFG = { gpu: true, fracs: [0.5, 0.33, 0.25], overlap: 0.2, low: 0.3, accept: 0.5, acceptVoted: 0.35, bright: 0.015 };
 
   function code(n) { var r = n.slice(0, -1), s = n.slice(-1).toLowerCase(); return (r === "10" ? "T" : r) + s; }
 
+  // Model liczymy na układzie graficznym (WebGPU), a gdy go nie ma albo liczy błędnie, na procesorze.
+  var backend = null, modelBuf = null, gpuNote = "", GPU_KEY = "szanse.gpu.v1";
+  function store(v) { try { if (v === undefined) return localStorage.getItem(GPU_KEY); localStorage.setItem(GPU_KEY, v); } catch (e) { return null; } }
+  function make(ep) { return ort.InferenceSession.create(modelBuf, { executionProviders: [ep], graphOptimizationLevel: "all" }); }
   function load() {
-    if (!loading) {
+    if (!loading) loading = (async function () {
       ort.env.wasm.wasmPaths = new URL("ort/", document.baseURI).href;
       ort.env.wasm.numThreads = 1;
-      loading = ort.InferenceSession.create("model.onnx", { executionProviders: ["wasm"], graphOptimizationLevel: "all" }).then(function (s) { session = s; return s; });
-    }
+      if (!modelBuf) modelBuf = new Uint8Array(await (await fetch("model.onnx")).arrayBuffer());
+      if (CFG.gpu && navigator.gpu && store() !== "bad") {
+        try { session = await make("webgpu"); backend = "webgpu"; return session; }
+        catch (e) { gpuNote = String((e && e.message) || e).slice(0, 120); }
+      }
+      session = await make("wasm"); backend = "wasm";
+      return session;
+    })();
     return loading;
+  }
+  function reset() { loading = null; session = null; backend = null; }
+  async function toCpu(why) {
+    gpuNote = why; store("bad");
+    session = await make("wasm"); backend = "wasm";
+  }
+  function feed(t) { var f = {}; f[session.inputNames[0]] = t; return f; }
+  // Jednorazowe porównanie: ten sam fragment na układzie graficznym i na procesorze musi dać ten sam wynik.
+  async function verifyGpu(tensorFactory) {
+    if (backend !== "webgpu" || store() === "ok") return;
+    var cpu = await make("wasm"), a, b;
+    try {
+      a = (await session.run(feed(tensorFactory())))[session.outputNames[0]].data;
+      b = (await cpu.run(feed(tensorFactory())))[cpu.outputNames[0]].data;
+    } catch (e) { session = cpu; backend = "wasm"; gpuNote = "błąd układu graficznego"; store("bad"); return; }
+    var A = a.length / 56, worst = 0;
+    for (var i = 4 * A; i < a.length; i++) { var d = Math.abs(a[i] - b[i]); if (!(d <= worst)) worst = d === d ? d : 1; }
+    if (worst > 0.08) { session = cpu; backend = "wasm"; gpuNote = "układ graficzny liczył inaczej niż procesor"; store("bad"); }
+    else { store("ok"); if (cpu.release) cpu.release(); }
   }
 
   // Mapa "jasnych" pikseli (karty są białe lub kremowe): pozwala pominąć fragmenty bez kart.
@@ -212,10 +241,16 @@
   async function detect(src, W, H, onProgress) {
     await load();
     var t0 = performance.now(), bm = brightMap(src, W, H), tiles = planTiles(W, H, bm), dets = [];
-    var name = session.inputNames[0], out = session.outputNames[0];
+    if (tiles.length) await verifyGpu(function () { return tileTensor(src, tiles[0], W, H); });
     for (var ti = 0; ti < tiles.length; ti++) {
-      var t = tiles[ti], res = await session.run((function () { var f = {}; f[name] = tileTensor(src, t, W, H); return f; })());
-      var o = res[out].data, A = res[out].dims[2], k = t.s / SIZE;
+      var t = tiles[ti], res;
+      try { res = await session.run(feed(tileTensor(src, t, W, H))); }
+      catch (e) {
+        if (backend !== "webgpu") throw e;
+        await toCpu("błąd układu graficznego w trakcie odczytu");
+        res = await session.run(feed(tileTensor(src, t, W, H)));
+      }
+      var out = session.outputNames[0], o = res[out].data, A = res[out].dims[2], k = t.s / SIZE;
       for (var a = 0; a < A; a++) {
         var best = 0, bc = -1;
         for (var c = 0; c < 52; c++) { var v = o[(4 + c) * A + a]; if (v > best) { best = v; bc = c; } }
@@ -227,8 +262,8 @@
       await new Promise(function (r) { setTimeout(r, 0); });
     }
     var cards = pipsToCards(mergePips(dets), bm), g = groupCards(cards);
-    return { board: g.board, players: g.players, cards: cards, tiles: tiles.length, ms: Math.round(performance.now() - t0), W: W, H: H };
+    return { board: g.board, players: g.players, cards: cards, tiles: tiles.length, ms: Math.round(performance.now() - t0), W: W, H: H, backend: backend, gpuNote: gpuNote };
   }
 
-  root.Detector = { load: load, detect: detect, config: CFG };
+  root.Detector = { load: load, detect: detect, reset: reset, config: CFG, info: function () { return { backend: backend, gpuNote: gpuNote, hasGpu: !!navigator.gpu }; }, forgetGpuCheck: function () { try { localStorage.removeItem(GPU_KEY); } catch (e) {} } };
 })(window);

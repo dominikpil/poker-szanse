@@ -163,6 +163,7 @@ button, .btn { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highl
       <label class="btn" id="lblPick">Wybierz zdjęcie<input type="file" id="filePick" accept="image/*"></label>
     </div>
     <label class="opt"><input type="checkbox" id="precise" checked> Dokładny odczyt (wolniejszy)</label>
+    <label class="opt"><input type="checkbox" id="gpu" checked> Licz na układzie graficznym (szybciej)</label>
     <p id="status" role="status" aria-live="polite"></p>
     <div id="photo" hidden></div>
   </div>
@@ -184,7 +185,7 @@ button, .btn { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highl
   </section>
 
   <p class="note"><strong>Jak fotografować:</strong> z góry, przy dobrym świetle, tak żeby rogi kart były czytelne. Dwie karty każdego gracza kładź blisko siebie, a karty wspólne w jednym rzędzie na środku. Odczyt bywa niepełny: brakującą kartę dodaj dotknięciem pustego pola, błędną popraw albo przenieś do właściwej grupy.</p>
-  <p class="ver">Wersja Android 2 · odczyt kart działa w telefonie, bez internetu</p>
+  <p class="ver">Wersja Android 3 · odczyt kart działa w telefonie, bez internetu</p>
 </main>
 
 <div id="picker" hidden>
@@ -200,7 +201,7 @@ button, .btn { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highl
   </div>
 </div>
 
-<script src="ort/ort.wasm.min.js"></script>
+<script src="ort/ort.webgpu.min.js"></script>
 <script src="detect.js"></script>
 <script src="engine.js"></script>
 <script>
@@ -436,7 +437,8 @@ button, .btn { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highl
       players.forEach(function (p, i) { if (!p.cards[1]) ask["p" + i + "-1"] = 1; });
       state = fresh({ board: out.board.slice(0, 5), players: players, ask: ask }); view = null; render();
       var missing = Object.keys(ask).length, secs = Math.round(out.ms / 1000);
-      setStatus("Znaleziono kart: " + out.cards.length + " (graczy: " + players.length + ", wspólnych: " + state.board.filter(Boolean).length + ") w " + secs + " s." +
+      var how = out.backend === "webgpu" ? "układ graficzny" : "procesor" + (out.gpuNote ? ": " + out.gpuNote : "");
+      setStatus("Znaleziono kart: " + out.cards.length + " (graczy: " + players.length + ", wspólnych: " + state.board.filter(Boolean).length + ") w " + secs + " s (" + how + ")." +
         (missing ? " Brakuje drugiej karty u " + missing + " z graczy: dotknij pola ze znakiem zapytania." : "") + " Sprawdź karty; błędną dotknij i popraw albo przenieś.", missing > 0);
     } catch (e) {
       setStatus("Odczyt się nie udał: " + String((e && e.message) || e).slice(0, 160), true);
@@ -445,7 +447,13 @@ button, .btn { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highl
   ["fileCam", "filePick"].forEach(function (id) {
     $(id).addEventListener("change", function () { var f = this.files && this.files[0]; this.value = ""; recognise(f); });
   });
-  Detector.load().then(function () { if (!$("status").textContent) setStatus("Model kart gotowy."); }, function (e) { setStatus("Nie udało się wczytać modelu kart: " + String((e && e.message) || e).slice(0, 120), true); });
+  $("gpu").addEventListener("change", function () {
+    Detector.config.gpu = this.checked; if (this.checked) Detector.forgetGpuCheck();
+    Detector.reset(); setStatus("Przełączam sposób liczenia…");
+    Detector.load().then(ready, function (e) { setStatus("Nie udało się wczytać modelu kart: " + String((e && e.message) || e).slice(0, 120), true); });
+  });
+  function ready() { var i = Detector.info(); setStatus("Model kart gotowy (" + (i.backend === "webgpu" ? "układ graficzny" : "procesor" + (i.gpuNote ? ": " + i.gpuNote : i.hasGpu ? "" : ": ten telefon nie udostępnia układu graficznego")) + ")."); }
+  Detector.load().then(function () { if (!$("status").textContent) ready(); }, function (e) { setStatus("Nie udało się wczytać modelu kart: " + String((e && e.message) || e).slice(0, 120), true); });
 
   // ---------- przenoszenie karty między grupami ----------
   function drawMoves() {
