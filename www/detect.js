@@ -198,10 +198,14 @@
     return { board: board.map(function (c) { return c.code; }), players: players };
   }
   function avg(a, f) { return a.reduce(function (s, c) { return s + c[f]; }, 0) / a.length; }
-  function orderRow(cs) {      // wzdłuż dłuższego kierunku rzędu
-    var xs = cs.map(function (c) { return c.x; }), ys = cs.map(function (c) { return c.y; });
-    var dx = Math.max.apply(null, xs) - Math.min.apply(null, xs), dy = Math.max.apply(null, ys) - Math.min.apply(null, ys);
-    return cs.slice().sort(function (a, b) { return dx >= dy ? a.x - b.x : a.y - b.y; });
+  // Kolejność w rzędzie: rzut na główny kierunek rzędu. Liczymy po wykrytych rogach kart,
+  // bo w rzędzie zachodzących kart widać zwykle ten sam róg każdej z nich.
+  function orderRow(cs) {
+    var mx = avg(cs, "px"), my = avg(cs, "py"), sxx = 0, syy = 0, sxy = 0;
+    cs.forEach(function (c) { var dx = c.px - mx, dy = c.py - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; });
+    var th = 0.5 * Math.atan2(2 * sxy, sxx - syy), ux = Math.cos(th), uy = Math.sin(th);
+    if (Math.abs(ux) >= Math.abs(uy) ? ux < 0 : uy < 0) { ux = -ux; uy = -uy; }   // od lewej albo od góry
+    return cs.slice().sort(function (a, b) { return (a.px * ux + a.py * uy) - (b.px * ux + b.py * uy); });
   }
 
   // src: ImageBitmap / canvas / img. Zwraca {board, players, cards, tiles, ms}.
