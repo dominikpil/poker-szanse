@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Szanse przy stole</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Układ: jedna kolumna na telefon. Paski graczy jak grafika z transmisji pokera:
+   karty po lewej, duży procent po prawej, pod spodem pasek szans. */
+:root {
+  color-scheme: dark;
+  --felt: #14463a;
+  --felt-deep: #0c2f27;
+  --felt-line: #2a6453;
+  --ivory: #f3ecda;
+  --muted: #a9c0b3;
+  --brass: #e0ad4b;
+  --card: #f8f3e6;
+  --ink: #1c1d22;
+  --red: #c4302b;
+  --display: "Big Shoulders Display", "Arial Narrow", Impact, sans-serif;
+  --body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body {
+  background: var(--felt-deep);
+  background-image: radial-gradient(120% 70% at 50% 0%, var(--felt) 0%, var(--felt-deep) 75%);
+  background-repeat: no-repeat;
+  color: var(--ivory);
+  font: 400 16px/1.45 var(--body);
+  min-height: 100vh;
+}
+main { max-width: 520px; margin: 0 auto; padding: 20px 16px 48px; display: flex; flex-direction: column; gap: 20px; }
+h1 { font: 800 40px/0.95 var(--display); letter-spacing: 0.01em; text-transform: uppercase; margin: 0; text-wrap: balance; }
+h1 span { color: var(--brass); }
+h2 { font: 600 15px/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin: 0; }
+p { margin: 0; }
+.lead { color: var(--muted); max-width: 44ch; margin-top: 8px; }
+button, .btn { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.btn {
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  min-height: 52px; padding: 10px 14px; border-radius: 10px;
+  border: 1px solid var(--felt-line); background: transparent; font-weight: 600;
+}
+.btn.primary { background: var(--brass); border-color: var(--brass); color: var(--ink); }
+.btn.busy { opacity: 0.55; pointer-events: none; }
+.actions input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.actions label:focus-within { outline: 2px solid var(--ivory); outline-offset: 2px; }
+#status { min-height: 1.45em; color: var(--muted); font-size: 14px; }
+#status.warn { color: var(--brass); }
+
+#photo { position: relative; border-radius: 10px; overflow: hidden; border: 1px solid var(--felt-line); }
+#photo img { display: block; width: 100%; max-height: 320px; object-fit: contain; background: #000; }
+#photo .pin {
+  position: absolute; transform: translate(-50%, -50%);
+  width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--brass); color: var(--ink); font: 800 16px/1 var(--display);
+  box-shadow: 0 0 0 2px var(--felt-deep);
+}
+
+.section { display: flex; flex-direction: column; gap: 10px; }
+.head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.head .tag { font-size: 13px; color: var(--muted); }
+.head .tag.example { color: var(--brass); }
+
+/* Karty */
+.c {
+  width: 46px; height: 64px; flex: none; border-radius: 6px; border: 0; padding: 0;
+  background: var(--card); color: var(--ink);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+.c b { font: 800 26px/0.9 var(--display); }
+.c i { font-style: normal; font-size: 19px; line-height: 1; }
+.c.red { color: var(--red); }
+.c.empty { background: transparent; color: var(--muted); border: 1.5px dashed var(--felt-line); box-shadow: none; font: 600 22px/1 var(--display); }
+#diag { font-size: 13px; color: var(--muted); }
+#diag summary { cursor: pointer; padding: 8px 0; }
+#diagBody { display: flex; flex-direction: column; gap: 10px; }
+#diagBody img { max-width: 100%; border: 1px solid var(--felt-line); border-radius: 6px; }
+#diagBody pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; color: var(--ivory); background: rgba(0,0,0,.25); padding: 8px; border-radius: 6px; }
+.ver { font-size: 12px; color: var(--muted); }
+.opt { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.opt input { width: 18px; height: 18px; accent-color: var(--brass); }
+.moves { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.moves .mlabel { font-size: 13px; color: var(--muted); width: 100%; }
+.btn.mv { min-height: 40px; padding: 6px 12px; font-weight: 500; font-size: 14px; }
+.c.off { opacity: 0.28; box-shadow: none; }
+.stages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.k.st { font: 600 17px/1 var(--display); letter-spacing: 0.08em; text-transform: uppercase; min-height: 42px; }
+.pl .hist { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pl .hist b { color: var(--ivory); font-weight: 600; }
+.c.ask { border-color: var(--brass); color: var(--brass); }
+.c.part { box-shadow: 0 0 0 2px var(--brass), 0 2px 0 rgba(0, 0, 0, 0.35); }
+.c.part i { font: 800 20px/1 var(--display); }
+
+.board { display: flex; gap: 6px; align-items: flex-start; }
+.street { display: flex; flex-direction: column; gap: 6px; }
+.street > div { display: flex; gap: 6px; }
+.street small { font: 600 12px/1 var(--display); letter-spacing: 0.16em; color: var(--muted); border-top: 1px solid var(--felt-line); padding-top: 5px; }
+.street + .street { margin-left: 8px; }
+.board .c { width: 52px; height: 72px; }
+@media (max-width: 370px) { .board .c { width: 46px; height: 64px; } }
+
+.players { display: flex; flex-direction: column; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.pl {
+  display: grid; grid-template-columns: 24px auto 1fr auto; column-gap: 10px; row-gap: 8px; align-items: center;
+  padding: 10px 12px 10px 10px; border-radius: 10px;
+  background: rgba(0, 0, 0, 0.22); border: 1px solid transparent;
+}
+.pl.lead-row { border-color: var(--brass); }
+.pl.dead { opacity: 0.6; }
+.pl .no { font: 800 22px/1 var(--display); color: var(--muted); text-align: center; }
+.pl.lead-row .no { color: var(--brass); }
+.pl .cards { display: flex; gap: 5px; }
+.pl .meta { min-width: 0; display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.pl .hand { font-weight: 500; font-size: 15px; overflow-wrap: anywhere; }
+.pl .sub { font-size: 12.5px; color: var(--muted); }
+.pl .rm { background: none; border: 0; padding: 2px 0; font-size: 12.5px; color: var(--muted); text-decoration: underline; text-underline-offset: 2px; }
+.pl .pct { font: 800 40px/0.9 var(--display); font-variant-numeric: tabular-nums; text-align: right; min-width: 78px; }
+.pl .pct small { font-size: 20px; margin-left: 1px; }
+.pl .bar { grid-column: 1 / -1; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.09); overflow: hidden; }
+.pl .bar div { height: 100%; background: var(--ivory); border-radius: 3px; transition: width 0.35s ease; }
+.pl.lead-row .bar div { background: var(--brass); }
+@media (prefers-reduced-motion: reduce) { .pl .bar div { transition: none; } }
+
+.row { display: flex; gap: 10px; flex-wrap: wrap; }
+.row .btn { min-height: 44px; flex: 1 1 140px; font-weight: 500; }
+#method { font-size: 13px; color: var(--muted); }
+.note { font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--felt-line); padding-top: 16px; max-width: 60ch; }
+.note strong { color: var(--ivory); font-weight: 600; }
+
+/* Wybór karty */
+#picker { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
+#picker[hidden] { display: none; }
+.sheet { width: 100%; max-width: 520px; background: var(--felt); border-radius: 16px 16px 0 0; padding: 18px 16px 22px; display: flex; flex-direction: column; gap: 14px; border-top: 1px solid var(--felt-line); }
+.ranks { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.suits { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.k { min-height: 46px; border-radius: 8px; border: 1px solid var(--felt-line); background: rgba(0, 0, 0, 0.2); font: 800 24px/1 var(--display); }
+.suits .k { background: var(--card); color: var(--ink); font: 400 26px/1 var(--body); border-color: var(--card); }
+.suits .k.red { color: var(--red); }
+.k[aria-pressed="true"] { background: var(--brass); border-color: var(--brass); color: var(--ink); }
+.k:disabled { opacity: 0.25; cursor: default; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Szanse <span>przy stole</span></h1>
+    <p class="lead">Zrób zdjęcie stołu z odkrytymi kartami. Aplikacja odczyta karty, podzieli je na graczy i pokaże, kto ma jakie szanse na wygraną.</p>
+  </header>
+
+  <div class="section">
+    <div class="actions">
+      <label class="btn primary" id="lblCam">Zrób zdjęcie stołu<input type="file" id="fileCam" accept="image/*" capture="environment"></label>
+      <label class="btn" id="lblPick">Wybierz zdjęcie<input type="file" id="filePick" accept="image/*"></label>
+    </div>
+    <label class="opt"><input type="checkbox" id="precise" checked> Dokładny odczyt (wolniejszy)</label>
+    <p id="status" role="status" aria-live="polite"></p>
+    <div id="photo" hidden></div>
+  </div>
+
+  <section class="section" aria-labelledby="hBoard">
+    <div class="head"><h2 id="hBoard">Karty wspólne</h2><span class="tag" id="stage"></span></div>
+    <div class="board" id="board"></div>
+    <div class="stages" id="stages" role="group" aria-label="Etap rozdania"></div>
+  </section>
+
+  <section class="section" aria-labelledby="hPlayers">
+    <div class="head"><h2 id="hPlayers">Gracze</h2><span class="tag" id="count"></span></div>
+    <ol class="players" id="players"></ol>
+    <p id="method"></p>
+    <div class="row">
+      <button class="btn" id="add" type="button">Dodaj gracza</button>
+      <button class="btn" id="clear" type="button">Wyczyść stół</button>
+    </div>
+  </section>
+
+  <p class="note"><strong>Jak fotografować:</strong> z góry, przy dobrym świetle, tak żeby rogi kart były czytelne. Dwie karty każdego gracza kładź blisko siebie, a karty wspólne w jednym rzędzie na środku. Odczyt bywa niepełny: brakującą kartę dodaj dotknięciem pustego pola, błędną popraw albo przenieś do właściwej grupy.</p>
+  <p class="ver">Wersja Android 1 · odczyt kart działa w telefonie, bez internetu</p>
+</main>
+
+<div id="picker" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pTitle">
+    <div class="head"><h2 id="pTitle">Wybierz kartę</h2></div>
+    <div class="ranks" id="ranks"></div>
+    <div class="suits" id="suits"></div>
+    <div class="moves" id="moves" hidden></div>
+    <div class="row">
+      <button class="btn" id="pDel" type="button">Usuń kartę</button>
+      <button class="btn" id="pClose" type="button">Zamknij</button>
+    </div>
+  </div>
+</div>
+
+<script src="ort/ort.wasm.min.js"></script>
+<script src="detect.js"></script>
+<script src="engine.js"></script>
+<script>
+(function () {
+  "use strict";
+  var P = window.Poker, $ = function (id) { return document.getElementById(id); };
+  var SYM = { s: "♠\uFE0E", h: "♥\uFE0E", d: "♦\uFE0E", c: "♣\uFE0E" }, RLABEL = function (r) { return r === "T" ? "10" : r; };
+  var MAX_PLAYERS = 10;
+
+  // Stan: board = 5 pól (karta lub null), players = [{cards:[a,b], x, y}]
+  var EXAMPLE = { board: ["Qs", "Js", "2h", null, null], players: [{ cards: ["As", "Kh"] }, { cards: ["Qd", "Qc"] }, { cards: ["8s", "7s"] }], example: true, ask: {} };
+  var state;
+
+  function fresh(s) {
+    return {
+      board: [0, 1, 2, 3, 4].map(function (i) { return (s.board && s.board[i]) || null; }),
+      players: (s.players || []).map(function (p) { return { cards: [p.cards[0] || null, p.cards[1] || null], x: p.x, y: p.y }; }),
+      example: !!s.example, ask: s.ask || {}
+    };
+  }
+
+  function isPartial(c) { return !!c && "br?".indexOf(c[1]) >= 0; }
+  function usedSet(except) {
+    var u = {};
+    state.board.forEach(function (c) { if (c && c !== except && !isPartial(c)) u[c] = 1; });
+    state.players.forEach(function (p) { p.cards.forEach(function (c) { if (c && c !== except && !isPartial(c)) u[c] = 1; }); });
+    return u;
+  }
+
+  function cardHtml(code, target, ask, off) {
+    if (!code) return '<button type="button" class="c empty' + (ask ? " ask" : "") + '" data-t="' + target + '" aria-label="' + (ask ? "Nieodczytana karta, dotknij i wybierz" : "Puste pole, dotknij i wybierz kartę") + '">' + (ask ? "?" : "+") + "</button>";
+    if (isPartial(code)) return '<button type="button" class="c part' + (code[1] === "r" ? " red" : "") + (off ? " off" : "") + '" data-t="' + target + '" aria-label="Karta ' + RLABEL(code[0]) + ', kolor nieodczytany, dotknij i wybierz kolor"><b>' + RLABEL(code[0]) + "</b><i>?</i></button>";
+    var red = code[1] === "h" || code[1] === "d";
+    return '<button type="button" class="c' + (red ? " red" : "") + (off ? " off" : "") + '" data-t="' + target + '" aria-label="Karta ' + RLABEL(code[0]) + SYM[code[1]] + ', dotknij aby zmienić"><b>' + RLABEL(code[0]) + "</b><i>" + SYM[code[1]] + "</i></button>";
+  }
+
+  function pctHtml(v) {
+    var n = v * 100, txt = n > 0 && n < 0.5 ? "<1" : n > 99.5 && n < 100 ? ">99" : String(Math.round(n));
+    return txt + "<small>%</small>";
+  }
+
+  // Liczy szanse dla podanych rąk i kart wspólnych. Karta z nieznanym kolorem:
+  // sprawdzamy każdy możliwy kolor i uśredniamy wynik.
+  var memo = {}, memoN = 0;
+  function calc(hands0, board) {
+    var used = usedSet(), key = JSON.stringify([hands0, board, Object.keys(used).sort()]);
+    if (memo[key]) return memo[key];
+    var wp = hands0.map(function (h) { return h.slice(); }), wb = board.slice(), parts = [], combos = [];
+    wb.forEach(function (c, i) { if (isPartial(c)) parts.push([wb, i, c]); });
+    wp.forEach(function (h) { h.forEach(function (c, i) { if (isPartial(c)) parts.push([h, i, c]); }); });
+    (function rec(k) {
+      if (combos.length > 24) return;
+      if (k === parts.length) { combos.push(parts.map(function (pt) { return pt[0][pt[1]]; })); return; }
+      var pt = parts[k], su = pt[2][1] === "b" ? "sc" : pt[2][1] === "r" ? "hd" : "shdc";
+      for (var q = 0; q < su.length; q++) {
+        var code = pt[2][0] + su[q];
+        if (used[code]) continue;
+        used[code] = 1; pt[0][pt[1]] = code; rec(k + 1); used[code] = 0;
+      }
+    })(0);
+    var res = null, hands = wp.map(function () { return null; }), tooMany = combos.length > 24;
+    if (!tooMany) combos.forEach(function (cb) {
+      parts.forEach(function (pt, k) { pt[0][pt[1]] = cb[k]; });
+      var bN = wb.map(P.parse), hN = wp.map(function (h) { return h.map(P.parse); });
+      hN.forEach(function (h, k) { var nm = P.handName(h.concat(bN)); hands[k] = hands[k] === null || hands[k] === nm ? nm : "Zależy od koloru"; });
+      if (hN.length < 2) return;
+      var r = P.equity(hN, bN, { samples: Math.max(6000, Math.round(30000 / combos.length)) });
+      if (!res) res = { players: r.players.map(function () { return { win: 0, tie: 0, equity: 0 }; }), total: r.total, exact: r.exact };
+      r.players.forEach(function (x, k) { var o = res.players[k]; o.win += x.win / combos.length; o.tie += x.tie / combos.length; o.equity += x.equity / combos.length; });
+    });
+    if (res) res.players.forEach(function (o) { ["win", "tie", "equity"].forEach(function (f) { if (o[f] < 1e-9) o[f] = 0; if (o[f] > 1 - 1e-9) o[f] = 1; }); });
+    if (++memoN > 60) { memo = {}; memoN = 0; }
+    return (memo[key] = { res: res, hands: hands, parts: parts.length, tooMany: tooMany });
+  }
+
+  var view = null;   // oglądany etap (liczba kart wspólnych); null = najnowszy
+  var STAGE = ["Preflop", "Flop", "Flop", "Flop", "Turn", "River"];
+  function render() {
+    var b = state.board, bc = b.filter(Boolean), nb = bc.length;
+    var opts = [0];
+    if (nb > 0 && nb < 3) opts.push(nb);
+    [3, 4, 5].forEach(function (n) { if (nb >= n) opts.push(n); });
+    var latest = opts[opts.length - 1], cur = view !== null && opts.indexOf(view) >= 0 ? view : latest;
+
+    function slot(i) { return cardHtml(b[i], "b" + i, state.ask["b" + i], !!b[i] && i >= cur); }
+    $("board").innerHTML =
+      '<div class="street"><div>' + slot(0) + slot(1) + slot(2) + "</div><small>FLOP</small></div>" +
+      '<div class="street"><div>' + slot(3) + "</div><small>TURN</small></div>" +
+      '<div class="street"><div>' + slot(4) + "</div><small>RIVER</small></div>";
+    var flopV = nb > 0 && nb < 3 ? nb : 3;
+    $("stages").innerHTML = [[0, "Preflop"], [flopV, "Flop"], [4, "Turn"], [5, "River"]].map(function (o) {
+      return '<button type="button" class="k st" data-v="' + o[0] + '" aria-pressed="' + (o[0] === cur) + '"' + (opts.indexOf(o[0]) < 0 ? " disabled" : "") + ">" + o[1] + "</button>";
+    }).join("");
+    var stage = ["Przed flopem", "Flop niepełny", "Flop niepełny", "Flop", "Turn", "River"][cur];
+    $("stage").textContent = state.example ? "Przykładowe rozdanie" : cur < latest ? stage + " (cofnięte)" : stage;
+    $("stage").className = "tag" + (state.example ? " example" : "");
+
+    var idx = [], wp = [];
+    state.players.forEach(function (p, i) { if (p.cards[0] && p.cards[1]) { wp.push(p.cards.slice()); idx.push(i); } });
+    var all = opts.map(function (n) { return calc(wp, bc.slice(0, n)); });
+    var main = all[opts.indexOf(cur)], res = main.res, hands = main.hands;
+    var bestEq = 0;
+    if (res) res.players.forEach(function (r) { if (r.equity > bestEq) bestEq = r.equity; });
+
+    $("players").innerHTML = state.players.map(function (p, i) {
+      var k = idx.indexOf(i), r = res && k >= 0 ? res.players[k] : null;
+      var complete = p.cards[0] && p.cards[1];
+      var hand = !complete ? "Brakuje karty" : (hands[k] || "Sprawdź karty");
+      var sub = "";
+      if (r && r.tie > 0.0005) sub = "remis " + (r.tie * 100 < 1 ? "<1" : Math.round(r.tie * 100)) + "%";
+      if (r && r.equity === 0) sub = "bez szans";
+      var hist = "";
+      if (r && opts.length > 1) hist = '<span class="hist">' + opts.map(function (n, j) {
+        var x = all[j].res; if (!x) return "";
+        var t = STAGE[n] + " " + pctHtml(x.players[k].win).replace(/<\/?small>/g, "");
+        return n === cur ? "<b>" + t + "</b>" : "<span>" + t + "</span>";
+      }).join("") + "</span>";
+      var cls = "pl" + (r && r.equity === bestEq && bestEq > 0 ? " lead-row" : "") + (r && r.equity === 0 ? " dead" : "");
+      return '<li class="' + cls + '"><span class="no">' + (i + 1) + '</span>' +
+        '<span class="cards">' + cardHtml(p.cards[0], "p" + i + "-0", state.ask["p" + i + "-0"]) + cardHtml(p.cards[1], "p" + i + "-1", state.ask["p" + i + "-1"]) + "</span>" +
+        '<span class="meta"><span class="hand">' + hand + "</span>" + (sub ? '<span class="sub">' + sub + "</span>" : "") +
+        '<button type="button" class="rm" data-rm="' + i + '">usuń gracza</button></span>' +
+        '<span class="pct">' + (r ? pctHtml(r.win) : "–") + "</span>" +
+        '<span class="bar"><div style="width:' + (r ? (r.equity * 100).toFixed(1) : 0) + '%"></div></span>' + hist + "</li>";
+    }).join("");
+
+    var n = state.players.length;
+    $("count").textContent = n === 0 ? "brak graczy" : n === 1 ? "1 gracz" : n < 5 ? n + " gracze" : n + " graczy";
+    $("method").textContent = (main.parts && res ? "Karta ze znakiem zapytania ma nieodczytany kolor, więc wynik jest średnią z możliwych kolorów. Dotknij jej, żeby wskazać kolor. " : "") +
+      (main.parts && !res && wp.length >= 2 ? "Za dużo kart z nieznanym kolorem. Dotknij ich i wskaż kolory."
+      : !res ? "Do policzenia szans potrzeba co najmniej dwóch graczy z dwiema kartami."
+      : cur === 5 ? "Rozdanie zakończone. Procent to wygrana, pasek to udział w puli."
+      : res.exact ? "Policzone dokładnie: sprawdzone wszystkie " + res.total.toLocaleString("pl-PL") + " możliwe dokończenia rozdania."
+      : "Symulacja " + res.total.toLocaleString("pl-PL") + " losowych rozdań, dokładność około pół punktu procentowego.");
+    $("add").disabled = n >= MAX_PLAYERS;
+    renderPins();
+  }
+
+  var photoUrl = null;
+  function renderPins() {
+    var box = $("photo");
+    if (!photoUrl) { box.hidden = true; return; }
+    box.hidden = false;
+    box.innerHTML = '<img alt="Zdjęcie stołu" src="' + photoUrl + '">' + state.players.map(function (p, i) {
+      if (!isFinite(p.x) || !isFinite(p.y) || p.x == null || p.y == null) return "";
+      return '<span class="pin" style="left:' + Math.min(96, Math.max(4, p.x * 100)) + "%;top:" + Math.min(94, Math.max(6, p.y * 100)) + '%">' + (i + 1) + "</span>";
+    }).join("");
+  }
+
+  // ---------- wybór karty ----------
+  var target = null, pr = null, ps = null;
+  function getAt(t) { return t[0] === "b" ? state.board[+t.slice(1)] : state.players[+t.slice(1).split("-")[0]].cards[+t.split("-")[1]]; }
+  function setAt(t, v) {
+    delete state.ask[t];
+    if (t[0] === "b") {
+      view = null;
+      state.board[+t.slice(1)] = v;
+      var c = state.board.filter(Boolean);            // karty wspólne zawsze od lewej
+      state.board = [0, 1, 2, 3, 4].map(function (i) { return c[i] || null; });
+      Object.keys(state.ask).forEach(function (k) { if (k[0] === "b") delete state.ask[k]; });
+    } else state.players[+t.slice(1).split("-")[0]].cards[+t.split("-")[1]] = v;
+    state.example = false;
+  }
+  function openPicker(t) {
+    target = t; var cur = getAt(t);
+    pr = cur ? cur[0] : null; ps = cur && !isPartial(cur) ? cur[1] : null;
+    $("pDel").hidden = !cur;
+    drawPicker(); drawMoves(); $("picker").hidden = false;
+    var f = $("ranks").querySelector("button:not(:disabled)"); if (f) f.focus();
+  }
+  function closePicker() { $("picker").hidden = true; var el = document.querySelector('[data-t="' + target + '"]'); if (el) el.focus(); target = null; }
+  function drawPicker() {
+    var used = usedSet(getAt(target));
+    $("ranks").innerHTML = "AKQJT98765432".split("").map(function (r) {
+      var all = "shdc".split("").every(function (s) { return used[r + s]; });
+      return '<button type="button" class="k" data-r="' + r + '" aria-pressed="' + (pr === r) + '"' + (all ? " disabled" : "") + ">" + RLABEL(r) + "</button>";
+    }).join("");
+    $("suits").innerHTML = "shdc".split("").map(function (s) {
+      var dis = pr && used[pr + s];
+      return '<button type="button" class="k' + (s === "h" || s === "d" ? " red" : "") + '" data-s="' + s + '" aria-pressed="' + (ps === s) + '" aria-label="' + { s: "pik", h: "kier", d: "karo", c: "trefl" }[s] + '"' + (dis ? " disabled" : "") + ">" + SYM[s] + "</button>";
+    }).join("");
+  }
+  $("picker").addEventListener("click", function (e) {
+    if (e.target === $("picker")) return closePicker();
+    var k = e.target.closest(".k"); if (!k) return;
+    var prev = getAt(target), prevKey = prev ? prev[0] + prev[1] : null;
+    if (k.dataset.r) { pr = k.dataset.r; if (ps && usedSet(prev)[pr + ps]) ps = null; }
+    if (k.dataset.s) ps = k.dataset.s;
+    if (pr && ps && pr + ps !== prevKey) { setAt(target, pr + ps); render(); return closePicker(); }
+    if (pr && ps) return closePicker();
+    drawPicker();
+  });
+  $("pClose").onclick = closePicker;
+  $("pDel").onclick = function () { setAt(target, null); render(); closePicker(); };
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !$("picker").hidden) closePicker(); });
+
+  document.addEventListener("click", function (e) {
+    var c = e.target.closest("[data-t]");
+    if (c) return openPicker(c.dataset.t);
+    var sv = e.target.closest("[data-v]");
+    if (sv) { view = +sv.dataset.v; render(); var again = document.querySelector('[data-v="' + view + '"]'); if (again) again.focus(); return; }
+    var rm = e.target.closest("[data-rm]");
+    if (rm) {
+      state.players.splice(+rm.dataset.rm, 1);
+      state.ask = {}; state.example = false; render();
+    }
+  });
+  $("add").onclick = function () {
+    if (state.players.length >= MAX_PLAYERS) return;
+    if (state.example) state = fresh({});
+    state.players.push({ cards: [null, null] });
+    render(); openPicker("p" + (state.players.length - 1) + "-0");
+  };
+  $("clear").onclick = function () { view = null; state = fresh({}); setPhoto(null); setStatus(""); render(); };
+
+  // ---------- odczyt zdjęcia modelem wbudowanym w aplikację ----------
+  function setStatus(t, warn) { $("status").textContent = t; $("status").className = warn ? "warn" : ""; }
+  function setPhoto(file) { if (photoUrl) URL.revokeObjectURL(photoUrl); photoUrl = file ? URL.createObjectURL(file) : null; }
+  function setBusy(b) { $("lblCam").classList.toggle("busy", b); $("lblPick").classList.toggle("busy", b); $("fileCam").disabled = b; $("filePick").disabled = b; }
+
+  async function recognise(file) {
+    if (!file) return;
+    setBusy(true); setPhoto(file); renderPins();
+    setStatus("Przygotowuję odczyt kart…");
+    try {
+      var bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+      Detector.config.fracs = $("precise").checked ? [0.4, 0.28] : [0.4];
+      var out = await Detector.detect(bmp, bmp.width, bmp.height, function (i, n) { setStatus("Odczytuję karty: fragment " + i + " z " + n + "."); });
+      if (bmp.close) bmp.close();
+      if (!out.cards.length) { setStatus("Nie znalazłem odkrytych kart. Zrób zdjęcie z bliżej, przy lepszym świetle, tak żeby rogi kart były wyraźne.", true); return; }
+      var players = out.players.slice(0, MAX_PLAYERS).map(function (p) { return { cards: [p.cards[0] || null, p.cards[1] || null], x: p.x / out.W, y: p.y / out.H }; });
+      var ask = {};
+      players.forEach(function (p, i) { if (!p.cards[1]) ask["p" + i + "-1"] = 1; });
+      state = fresh({ board: out.board.slice(0, 5), players: players, ask: ask }); view = null; render();
+      var missing = Object.keys(ask).length, secs = Math.round(out.ms / 1000);
+      setStatus("Znaleziono kart: " + out.cards.length + " (graczy: " + players.length + ", wspólnych: " + state.board.filter(Boolean).length + ") w " + secs + " s." +
+        (missing ? " Brakuje drugiej karty u " + missing + " z graczy: dotknij pola ze znakiem zapytania." : "") + " Sprawdź karty; błędną dotknij i popraw albo przenieś.", missing > 0);
+    } catch (e) {
+      setStatus("Odczyt się nie udał: " + String((e && e.message) || e).slice(0, 160), true);
+    } finally { setBusy(false); }
+  }
+  ["fileCam", "filePick"].forEach(function (id) {
+    $(id).addEventListener("change", function () { var f = this.files && this.files[0]; this.value = ""; recognise(f); });
+  });
+  Detector.load().then(function () { if (!$("status").textContent) setStatus("Model kart gotowy."); }, function (e) { setStatus("Nie udało się wczytać modelu kart: " + String((e && e.message) || e).slice(0, 120), true); });
+
+  // ---------- przenoszenie karty między grupami ----------
+  function drawMoves() {
+    var cur = target && getAt(target), box = $("moves");
+    if (!cur) { box.hidden = true; return; }
+    var opts = [];
+    if (target[0] !== "b" && state.board.some(function (c) { return !c; })) opts.push(["b", "Karty wspólne"]);
+    state.players.forEach(function (p, i) { if (target.indexOf("p" + i + "-") !== 0 && (!p.cards[0] || !p.cards[1])) opts.push(["p" + i, "Gracz " + (i + 1)]); });
+    if (state.players.length < MAX_PLAYERS) opts.push(["new", "Nowy gracz"]);
+    box.hidden = false;
+    box.innerHTML = '<span class="mlabel">Przenieś do:</span>' + opts.map(function (o) { return '<button type="button" class="btn mv" data-mv="' + o[0] + '">' + o[1] + "</button>"; }).join("");
+  }
+  $("moves").addEventListener("click", function (e) {
+    var bt = e.target.closest("[data-mv]"); if (!bt || !target) return;
+    var v = getAt(target), dest = bt.dataset.mv, srcPlayer = target[0] === "p" ? state.players[+target.slice(1).split("-")[0]] : null;
+    if (target[0] === "b") state.board[+target.slice(1)] = null; else srcPlayer.cards[+target.split("-")[1]] = null;
+    if (dest === "b") state.board[state.board.indexOf(null)] = v;
+    else if (dest === "new") state.players.push({ cards: [v, null] });
+    else { var pl = state.players[+dest.slice(1)]; pl.cards[pl.cards[0] ? 1 : 0] = v; }
+    var c = state.board.filter(Boolean); state.board = [0, 1, 2, 3, 4].map(function (i) { return c[i] || null; });
+    state.players = state.players.filter(function (p) { return p.cards[0] || p.cards[1]; });
+    state.ask = {}; state.example = false; view = null;
+    $("picker").hidden = true; target = null; render();
+  });
+
+  // ---------- start ----------
+  function start(saved) {
+    state = fresh(saved && saved.players ? saved : EXAMPLE);
+    render();
+  }
+  var hot = window.claude && window.claude.hot;
+  if (hot && hot.snapshot) hot.snapshot(function () { return { board: state.board, players: state.players.map(function (p) { return { cards: p.cards }; }), example: state.example }; });
+  if (hot && hot.ready) hot.ready(start); else start((hot && hot.data) || {});
+})();
+</script>
+</body>
+</html>

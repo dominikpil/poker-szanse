@@ -1,0 +1,6 @@
+{
+  "appId": "pl.pokerszanse.app",
+  "appName": "Szanse przy stole",
+  "webDir": "www",
+  "android": { "allowMixedContent": false }
+}
